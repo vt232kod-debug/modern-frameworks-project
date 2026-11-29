@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Builder;
  *   datetime            ?starts_at=2026-09-20    — whole day, or exact "Y-m-d H:i", or range
  *   enum                ?status=paid             — exact
  *   relation            ?movie_id=3              — related record id
+ *   bool                ?is_active=true          — true/false or 1/0
  * Sorting: ?sort=<column>&order=asc|desc.
  */
 class QueryFilter
@@ -26,6 +27,7 @@ class QueryFilter
     public const DATETIME = 'datetime';
     public const ENUM = 'enum';
     public const RELATION = 'relation';
+    public const BOOL = 'bool';
 
     private const RANGE_OPERATORS = ['gte' => '>=', 'lte' => '<=', 'gt' => '>', 'lt' => '<'];
     private const RANGE_TYPES = [self::INT, self::DECIMAL, self::DATE, self::DATETIME];
@@ -90,6 +92,7 @@ class QueryFilter
         $result = match ($type) {
             self::INT, self::RELATION => ctype_digit($value) ? (int) $value : null,
             self::DECIMAL => is_numeric($value) ? $value : null,
+            self::BOOL => match (strtolower($value)) { 'true', '1' => 1, 'false', '0' => 0, default => null },
             self::DATE => $this->parseDate('Y-m-d', $value)?->toDateString(),
             self::DATETIME => $this->parseDate('Y-m-d H:i', $value) ?? $this->parseDate('Y-m-d', $value),
             default => $value,
@@ -99,6 +102,7 @@ class QueryFilter
             $expected = match ($type) {
                 self::INT, self::RELATION => 'an integer',
                 self::DECIMAL => 'a number',
+                self::BOOL => 'true or false',
                 self::DATE => 'a date in Y-m-d format',
                 self::DATETIME => 'a date in Y-m-d or Y-m-d H:i format',
             };

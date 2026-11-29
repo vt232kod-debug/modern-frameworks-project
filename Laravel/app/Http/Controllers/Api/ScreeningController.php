@@ -3,16 +3,32 @@
 namespace App\Http\Controllers\Api;
 
 use App\Models\Screening;
+use App\Services\PricingService;
+use App\Services\SeatService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class ScreeningController extends ApiController
 {
-    private const RELATIONS = ['movie:id,title', 'hall:id,name,type'];
+    private const RELATIONS = ['movie:id,title,duration_minutes', 'hall:id,cinema_id,name,type', 'hall.cinema:id,name,city'];
 
     public function index(Request $request): JsonResponse
     {
         return $this->listResponse($request, Screening::with(self::RELATIONS), Screening::FILTERS);
+    }
+
+    /**
+     * GET /api/screenings/{id}/seats: seat map with free/taken seats and the ticket price.
+     */
+    public function seats(Screening $screening, SeatService $seats, PricingService $pricing): JsonResponse
+    {
+        $screening->load(self::RELATIONS);
+
+        return response()->json([
+            'screening' => $screening,
+            'ticket_price' => $pricing->ticketPrice($screening),
+            ...$seats->seatMap($screening),
+        ]);
     }
 
     public function store(Request $request): JsonResponse

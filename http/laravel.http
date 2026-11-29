@@ -95,7 +95,7 @@ Authorization: Bearer {{token}}
 Accept: application/json
 Content-Type: application/json
 
-{"title": "Dune: Part Two", "description": "Paul Atreides unites with the Fremen", "genre": "Sci-Fi", "duration_minutes": 166, "release_date": "2024-03-01", "age_rating": "12+"}
+{"title": "Dune: Part Two", "description": "Paul Atreides unites with the Fremen", "genre_ids": [4], "duration_minutes": 166, "release_date": "2024-03-01", "age_rating": "12+"}
 
 ### Фільми — один
 GET http://localhost:8001/api/movies/1
@@ -116,7 +116,7 @@ Authorization: Bearer {{token}}
 Accept: application/json
 Content-Type: application/json
 
-{"name": "Hall 1", "type": "IMAX", "rows_count": 10, "seats_per_row": 12}
+{"cinema_id": 1, "name": "Hall 9", "type": "IMAX", "rows_count": 10, "seats_per_row": 12}
 
 ### Зали — список
 GET http://localhost:8001/api/halls
@@ -129,7 +129,7 @@ Authorization: Bearer {{token}}
 Accept: application/json
 Content-Type: application/json
 
-{"name": "Hall 1", "type": "VIP", "rows_count": 8, "seats_per_row": 10}
+{"cinema_id": 1, "name": "Hall 9", "type": "VIP", "rows_count": 8, "seats_per_row": 10}
 
 ### Сеанси — створити (зв'язок з фільмом і залом)
 POST http://localhost:8001/api/screenings
@@ -298,5 +298,209 @@ Accept: application/json
 
 ### Помилка: неправильне число у фільтрі (очікується 400)
 GET http://localhost:8001/api/movies?duration_minutes=abc
+Authorization: Bearer {{token}}
+Accept: application/json
+
+# ═════════ Фінальний проект: мережа кінотеатрів ═════════
+# Спочатку: php artisan migrate:fresh --seed, потім вхід потрібною роллю (запити вище).
+
+# ───────── Кінотеатри, зали, жанри, актори ─────────
+
+### Кінотеатри міста (фільтр + пагінація)
+GET http://localhost:8001/api/cinemas?city=kyiv&is_active=true&page=1&itemsPerPage=5
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### Створити кінотеатр (manager)
+POST http://localhost:8001/api/cinemas
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json
+
+{"name": "Kinoland Sea", "city": "Odesa", "address": "Derybasivska St, 1", "phone": "+380481234567", "opens_at": "10:00", "closes_at": "23:00"}
+
+> {% client.global.set("cinemaId", response.body.id); %}
+
+### Зал у новому кінотеатрі (manager)
+POST http://localhost:8001/api/halls
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json
+
+{"cinema_id": {{cinemaId}}, "name": "IMAX", "type": "IMAX", "rows_count": 12, "seats_per_row": 18}
+
+### Зали кінотеатру за типом
+GET http://localhost:8001/api/halls?cinema_id=2&type=IMAX
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### Жанри
+GET http://localhost:8001/api/genres?sort=name&order=asc
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### Новий жанр (manager)
+POST http://localhost:8001/api/genres
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json
+
+{"name": "Noir", "description": "Dark crime films"}
+
+### Актори з України
+GET http://localhost:8001/api/actors?country=ukraine&birth_date[gte]=1980-01-01
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### Новий актор (manager)
+POST http://localhost:8001/api/actors
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json
+
+{"first_name": "Bohdan", "last_name": "Stupka", "birth_date": "1941-08-27", "country": "Ukraine"}
+
+> {% client.global.set("actorId", response.body.id); %}
+
+# ───────── Фільми та сеанси ─────────
+
+### Фільми жанру з рейтингом (genre_id, actor_id — фільтри по зв'язках)
+GET http://localhost:8001/api/movies?genre_id=4&duration_minutes[lte]=150&sort=release_date&order=desc
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### Фільм з жанрами та акторами (manager)
+POST http://localhost:8001/api/movies
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json
+
+{"title": "Zakhar Berkut", "duration_minutes": 97, "release_date": "2019-10-10", "age_rating": "12+", "genre_ids": [1, 10], "actors": [{"id": {{actorId}}, "character_name": "Zakhar"}]}
+
+> {% client.global.set("movieId", response.body.id); %}
+
+### Змінити жанри фільму (manager)
+PATCH http://localhost:8001/api/movies/{{movieId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json
+
+{"genre_ids": [3]}
+
+### Сеанси на дату
+GET http://localhost:8001/api/screenings?starts_at=2026-12-01&sort=starts_at
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### Карта місць сеансу
+GET http://localhost:8001/api/screenings/70/seats
+Authorization: Bearer {{token}}
+Accept: application/json
+
+# ───────── Промокоди (manager) ─────────
+
+### Активні промокоди зі знижкою у відсотках
+GET http://localhost:8001/api/promo-codes?discount_type=percent&is_active=true
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### Новий промокод
+POST http://localhost:8001/api/promo-codes
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json
+
+{"code": "NEWYEAR25", "discount_type": "percent", "discount_value": 25, "valid_from": "2026-12-20 00:00", "valid_until": "2027-01-10 23:59", "max_uses": 200}
+
+# ───────── Замовлення та оплата ─────────
+
+### Забронювати 2 місця з промокодом (client: замовлення на себе, бронь 15 хв)
+POST http://localhost:8001/api/orders
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json
+
+{"screening_id": 70, "seats": [{"row": 1, "number": 1}, {"row": 1, "number": 2}], "promo_code": "WELCOME10"}
+
+> {% client.global.set("orderId", response.body.id); %}
+
+### Те саме місце ще раз → 422 (місце зайняте)
+POST http://localhost:8001/api/orders
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json
+
+{"screening_id": 70, "seats": [{"row": 1, "number": 1}]}
+
+### Оплатити замовлення
+POST http://localhost:8001/api/orders/{{orderId}}/pay
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json
+
+{"method": "card"}
+
+### Скасувати замовлення (оплачене — повернення коштів, місця звільняються)
+POST http://localhost:8001/api/orders/{{orderId}}/cancel
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### Мої / усі замовлення з фільтрами
+GET http://localhost:8001/api/orders?status=paid&total[gte]=200&sort=created_at&order=desc
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### Замовлення для клієнта в касі (manager)
+POST http://localhost:8001/api/orders
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json
+
+{"customer_id": 5, "screening_id": 70, "seats": [{"row": 2, "number": 5}]}
+
+> {% client.global.set("orderId", response.body.id); %}
+
+### Оплата готівкою в касі (manager)
+POST http://localhost:8001/api/payments
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json
+
+{"order_id": {{orderId}}, "method": "cash"}
+
+### Оплати за способом
+GET http://localhost:8001/api/payments?method=card&status=succeeded&amount[gte]=300
+Authorization: Bearer {{token}}
+Accept: application/json
+
+# ───────── Відгуки ─────────
+
+### Схвалені відгуки з високою оцінкою
+GET http://localhost:8001/api/reviews?movie_id=1&rating[gte]=8
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### Написати відгук (client; чекає модерації)
+POST http://localhost:8001/api/reviews
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json
+
+{"movie_id": 30, "rating": 9, "comment": "Чудовий фільм!"}
+
+> {% client.global.set("reviewId", response.body.id); %}
+
+### Схвалити відгук (manager)
+PATCH http://localhost:8001/api/reviews/{{reviewId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json
+
+{"is_approved": true}
+
+# ───────── Звіт ─────────
+
+### Звіт продажів по фільмах (manager)
+GET http://localhost:8001/api/reports/sales?from=2026-11-01&to=2026-12-31
 Authorization: Bearer {{token}}
 Accept: application/json

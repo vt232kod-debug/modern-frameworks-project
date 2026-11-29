@@ -45,6 +45,11 @@ class Screening extends Model
         return $this->belongsTo(Hall::class);
     }
 
+    public function orders(): HasMany
+    {
+        return $this->hasMany(Order::class);
+    }
+
     public function tickets(): HasMany
     {
         return $this->hasMany(Ticket::class);

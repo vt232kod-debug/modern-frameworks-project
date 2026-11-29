@@ -1,7 +1,9 @@
-# Modern Frameworks Project — Кінотеатр
+# Modern Frameworks Project — Мережа кінотеатрів
 
-Лабораторні роботи з дисципліни «Сучасні фреймворки вебпрограмування» (2026).
-Тема: **№9 Кінотеатр** — фільми, сеанси, замовлення квитків, клієнти.
+Дисципліна «Сучасні фреймворки вебпрограмування» (2026).
+Тема: **№9 Кінотеатр**. Лабораторні 1–5 виконані на Symfony та Laravel, фінальний проект — на **Laravel 11**
+(гілка `project`, тека `Laravel/`): мережа кінотеатрів із залами, фільмами, акторами, сеансами,
+замовленнями квитків, оплатами, промокодами та відгуками.
 
 Кожна лабораторна — окрема гілка; кожна наступна гілка продовжує код попередньої.
 
@@ -12,6 +14,149 @@
 | `lab-3` | MySQL, 5 таблиць на кожен фреймворк, CRUD для всіх таблиць зі зв'язками |
 | `lab-4` | Фільтрація по кожному полю, пагінація з `itemsPerPage` |
 | `lab-5` | JWT-автентифікація, ролі Client / Manager / Admin, контроль доступу до CRUD |
+| `project` | **Фінальний проект** (Laravel): 13 таблиць, CRUD, фільтри й пагінація, 3 ролі, JWT, власні сервіси, cron |
+
+## Фінальний проект (гілка `project`)
+
+### Відповідність вимогам
+
+| Вимога | Реалізація |
+|---|---|
+| Самостійно обрана тема | Мережа кінотеатрів: продаж квитків через замовлення з бронюванням місць |
+| Фреймворк | Laravel 11 (тека `Laravel/`) |
+| Мінімум 10 таблиць | 13 таблиць сутностей + 2 зв'язувальні (`genre_movie`, `actor_movie`) |
+| CRUD на всі сутності | 13 REST-ресурсів, у кожного `index / show / store / update / destroy` |
+| Фільтри й пагінація на всі сутності | `QueryFilter` + `Paginator`, перелік фільтрів — `FILTERS` у кожній моделі |
+| Мінімум 3 ролі | Admin > Manager > Client (middleware `role:`, перевірка власника в контролерах) |
+| Security через JWT | `php-open-source-saver/jwt-auth`, guard `api`, роль у payload токена |
+| Власні сервіси | `app/Services`: `OrderService`, `PaymentService`, `PricingService`, `SeatService`, `ReservationService`, `ReportService`, `QueryFilter`, `Paginator` |
+| Крон-операція | `orders:expire-reservations` кожні 5 хв (+ `promo-codes:deactivate` щодня) |
+
+### Таблиці
+
+| # | Таблиця | Призначення | Зв'язки |
+|---|---|---|---|
+| 1 | `users` | облікові записи, роль | N → 1 `customers` (для клієнта) |
+| 2 | `customers` | профілі покупців | 1 → N `orders`, `tickets`, `reviews` |
+| 3 | `cinemas` | кінотеатри мережі (місто, адреса, години роботи) | 1 → N `halls` |
+| 4 | `halls` | зали (2D / 3D / IMAX / VIP, ряди × місця) | N → 1 `cinemas`, 1 → N `screenings` |
+| 5 | `genres` | жанри | N ↔ N `movies` |
+| 6 | `actors` | актори | N ↔ N `movies` (з назвою ролі) |
+| 7 | `movies` | фільми | N ↔ N `genres`, `actors`; 1 → N `screenings`, `reviews` |
+| 8 | `screenings` | сеанси (фільм, зал, час, базова ціна, мова) | N → 1 `movies`, `halls` |
+| 9 | `promo_codes` | промокоди (відсоток / фіксована сума, термін, ліміт) | 1 → N `orders` |
+| 10 | `orders` | замовлення: pending → paid / cancelled / expired | N → 1 `customers`, `screenings`, `promo_codes`; 1 → N `tickets`, `payments` |
+| 11 | `tickets` | квитки (ряд, місце, ціна, статус) | N → 1 `orders`, `screenings`, `customers` |
+| 12 | `payments` | оплати (спосіб, статус, номер транзакції) | N → 1 `orders` |
+| 13 | `reviews` | відгуки з оцінкою 1–10 та модерацією | N → 1 `movies`, `customers` |
+
+```mermaid
+erDiagram
+    cinemas ||--o{ halls : has
+    halls ||--o{ screenings : hosts
+    movies ||--o{ screenings : shown
+    movies }o--o{ genres : genre_movie
+    movies }o--o{ actors : actor_movie
+    movies ||--o{ reviews : rated
+    customers ||--o{ reviews : writes
+    customers ||--o{ orders : places
+    customers ||--o| users : account
+    screenings ||--o{ orders : for
+    promo_codes |o--o{ orders : discounts
+    orders ||--o{ tickets : contains
+    orders ||--o{ payments : paid_by
+    screenings ||--o{ tickets : seat
+```
+
+Місце унікальне серед **не скасованих** квитків сеансу: згенерована колонка `seat_lock`
+(`1` для активних квитків, `NULL` для скасованих) входить в унікальний індекс, тож звільнене місце можна продати знову.
+
+### Бізнес-логіка в сервісах
+
+| Сервіс | Що робить |
+|---|---|
+| `OrderService` | створює замовлення в транзакції з блокуванням сеансу, бронює місця на 15 хв, скасовує, звільняє місця |
+| `PaymentService` | оплата замовлення (імітація платіжного шлюзу, номер транзакції `TX-…`), повернення коштів |
+| `PricingService` | ціна квитка з коефіцієнтом типу залу (2D ×1, 3D ×1.2, IMAX ×1.5, VIP ×2), знижка за промокодом, перевірка промокоду |
+| `SeatService` | перевірка місць (межі залу, дублікати, зайнятість), карта вільних місць сеансу |
+| `ReservationService` | логіка cron: протерміновані бронювання, вимкнення завершених промокодів |
+| `ReportService` | звіт продажів по фільмах за період (замовлення, квитки, виручка) |
+| `QueryFilter`, `Paginator` | фільтрація, сортування, пагінація списків (з lab-4) |
+
+Контролери лише валідують запит і викликають сервіси; суми, статуси та лічильник використань промокоду
+змінюються тільки через сервіси.
+
+### Cron
+
+| Команда | Розклад | Дія |
+|---|---|---|
+| `orders:expire-reservations` | кожні 5 хвилин | замовлення `pending`, не оплачені за 15 хв → `expired`, квитки → `cancelled`, використання промокоду повертається |
+| `promo-codes:deactivate` | щодня о 00:05 | вимикає промокоди з минулим `valid_until` або вичерпаним `max_uses` |
+
+Розклад описаний у `Laravel/routes/console.php`. На сервері достатньо одного запису crontab:
+
+```cron
+* * * * * cd /path/to/Laravel && php artisan schedule:run >> /dev/null 2>&1
+```
+
+Локально: `php artisan schedule:work` (або вручну `php artisan orders:expire-reservations`). Вивід пишеться в `storage/logs/scheduler.log`.
+
+### API фінального проекту
+
+Усі ресурси мають стандартний CRUD (`GET/POST /api/{resource}`, `GET/PUT/PATCH/DELETE /api/{resource}/{id}`),
+фільтри по полях, `?sort=&order=`, `?page=&itemsPerPage=`.
+
+`{resource}`: `cinemas`, `halls`, `genres`, `actors`, `movies`, `screenings`, `customers`, `promo-codes`,
+`orders`, `tickets`, `payments`, `reviews`, `users`.
+
+Додаткові маршрути:
+
+| Метод | Шлях | Доступ | Опис |
+|---|---|---|---|
+| GET | `/api/screenings/{id}/seats` | усі ролі | карта місць, ціна квитка, кількість вільних |
+| POST | `/api/orders` | client / manager | `{"screening_id", "seats": [{"row", "number"}], "promo_code"}` — бронювання на 15 хв |
+| POST | `/api/orders/{id}/pay` | власник / manager | `{"method": "card"}` — оплата |
+| POST | `/api/orders/{id}/cancel` | власник / manager | скасування (оплачене замовлення повертається) |
+| PATCH | `/api/orders/{id}` | manager | `{"status": "paid", "method": "cash"}` або `{"status": "cancelled"}` |
+| GET | `/api/reports/sales?from=&to=` | manager | звіт продажів |
+
+Додаткові фільтри фільмів: `?genre_id=3`, `?actor_id=7`; у відповіді — середня оцінка `rating` та `reviews_count`.
+
+Права доступу:
+
+| Ресурс | Client | Manager | Admin |
+|---|---|---|---|
+| `cinemas`, `halls`, `genres`, `actors`, `movies`, `screenings` | перегляд | + створення, зміна | + видалення |
+| `customers`, `promo-codes` | — | перегляд, створення, зміна | + видалення |
+| `orders`, `tickets`, `payments` | тільки свої: перегляд, купівля, оплата, скасування | усі + зміна, оплата в касі | + видалення |
+| `reviews` | схвалені + свої; створення та зміна своїх (повертаються на модерацію) | модерація (`is_approved`) | + видалення будь-яких |
+| `reports` | — | перегляд | перегляд |
+| `users` | — | — | повний CRUD |
+
+### Запуск фінального проекту
+
+```bash
+git checkout project
+cd Laravel
+composer install
+cp .env.example .env && php artisan key:generate && php artisan jwt:secret
+php artisan migrate:fresh --seed     # 3 кінотеатри, 8 залів, 30 фільмів, 80 сеансів, 120 замовлень, ...
+php artisan serve --port=8001
+php artisan schedule:work            # в окремому терміналі — cron
+```
+
+Тести працюють з окремою БД (`CREATE DATABASE cinema_laravel_test; GRANT ALL ON cinema_laravel_test.* TO 'cinema'@'localhost';`),
+12 сценаріїв: CRUD, фільтри, ролі, замовлення, оплата, промокоди, cron, звіт:
+
+```bash
+php artisan test
+```
+
+Готові запити — `http/laravel.http` (розділ «Фінальний проект»).
+
+---
+
+# Лабораторні роботи 1–5
 
 ## Структура
 

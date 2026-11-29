@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Services\QueryFilter;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Hall extends Model
@@ -13,6 +14,7 @@ class Hall extends Model
     /** Filters available on GET /api/... (see QueryFilter) */
     public const FILTERS = [
         'id' => QueryFilter::INT,
+        'cinema_id' => QueryFilter::RELATION,
         'name' => QueryFilter::STRING,
         'type' => QueryFilter::ENUM,
         'rows_count' => QueryFilter::INT,
@@ -20,6 +22,7 @@ class Hall extends Model
     ];
 
     protected $fillable = [
+        'cinema_id',
         'name',
         'type',
         'rows_count',
@@ -37,6 +40,11 @@ class Hall extends Model
     public function getCapacityAttribute(): int
     {
         return $this->rows_count * $this->seats_per_row;
+    }
+
+    public function cinema(): BelongsTo
+    {
+        return $this->belongsTo(Cinema::class);
     }
 
     public function screenings(): HasMany

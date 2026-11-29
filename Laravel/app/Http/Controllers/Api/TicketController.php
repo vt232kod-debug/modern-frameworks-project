@@ -2,9 +2,10 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Models\Customer;
 use App\Models\Screening;
 use App\Models\Ticket;
-use App\Models\User;
+use App\Services\OrderService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -20,43 +21,50 @@ class TicketController extends ApiController
         'screening.movie:id,title',
         'screening.hall:id,name',
         'customer:id,first_name,last_name,email',
+        'order:id,status,total',
     ];
 
     public function index(Request $request): JsonResponse
     {
         $query = Ticket::with(self::RELATIONS);
-        if (!$this->user()->hasRole(User::ROLE_MANAGER)) {
-            $query->where('customer_id', $this->user()->customer_id);
+        if (!$this->isStaff()) {
+            $query->where('customer_id', $this->ownCustomerId());
         }
 
         return $this->listResponse($request, $query, Ticket::FILTERS);
     }
 
-    public function store(Request $request): JsonResponse
+    /**
+     * A client buys a ticket through a one-seat order (OrderService): customer, price and status
+     * are set by the service. Staff may create a ticket directly (e.g. a complimentary one).
+     */
+    public function store(Request $request, OrderService $orders): JsonResponse
     {
-        $isClient = !$this->user()->hasRole(User::ROLE_MANAGER);
-        if ($isClient) {
-            // A client buys a ticket for himself: customer, status and price are not taken from the request
-            if ($this->user()->customer_id === null) {
-                abort(403, 'Your account has no customer profile.');
-            }
-            $request->merge(['customer_id' => $this->user()->customer_id, 'status' => 'reserved']);
+        if (!$this->isStaff()) {
+            $data = $request->validate([
+                'screening_id' => ['required', 'integer', 'exists:screenings,id'],
+                'seat_row' => ['required', 'integer', 'min:1'],
+                'seat_number' => ['required', 'integer', 'min:1'],
+                'promo_code' => ['nullable', 'string', 'max:50'],
+            ]);
+            $order = $orders->create(
+                Customer::findOrFail($this->ownCustomerId()),
+                Screening::findOrFail($data['screening_id']),
+                [['row' => (int) $data['seat_row'], 'number' => (int) $data['seat_number']]],
+                $data['promo_code'] ?? null,
+            );
+
+            return response()->json($order->tickets()->firstOrFail()->load(self::RELATIONS), 201);
         }
 
-        $data = $this->validateTicket($request);
-        if ($isClient) {
-            unset($data['price']); // the screening price is used
-        }
-        $ticket = Ticket::create($data);
+        $ticket = Ticket::create($this->validateTicket($request));
 
         return response()->json($ticket->load(self::RELATIONS), 201);
     }
 
     public function show(Ticket $ticket): JsonResponse
     {
-        if (!$this->user()->hasRole(User::ROLE_MANAGER) && (int) $ticket->customer_id !== (int) $this->user()->customer_id) {
-            abort(403, 'You can view only your own tickets.');
-        }
+        $this->authorizeOwner($ticket->customer_id, 'You can view only your own tickets.');
 
         return response()->json($ticket->load(self::RELATIONS));
     }
@@ -82,6 +90,7 @@ class TicketController extends ApiController
         $seatRow = $request->input('seat_row', $ticket?->seat_row);
 
         $data = $this->validatePayload($request, [
+            'order_id' => ['nullable', 'integer', 'exists:orders,id'],
             'screening_id' => ['required', 'integer', 'exists:screenings,id'],
             'customer_id' => ['required', 'integer', 'exists:customers,id'],
             'seat_row' => ['required', 'integer', 'min:1'],
@@ -90,6 +99,7 @@ class TicketController extends ApiController
                 Rule::unique('tickets')
                     ->where('screening_id', $screeningId)
                     ->where('seat_row', $seatRow)
+                    ->where(fn ($q) => $q->where('status', '!=', Ticket::STATUS_CANCELLED))
                     ->ignore($ticket),
             ],
             'price' => ['sometimes', 'numeric', 'min:0'],
@@ -109,10 +119,5 @@ class TicketController extends ApiController
         }
 
         return $data;
-    }
-
-    private function user(): User
-    {
-        return auth('api')->user();
     }
 }

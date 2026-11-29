@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Services\QueryFilter;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Movie extends Model
@@ -15,7 +16,6 @@ class Movie extends Model
         'id' => QueryFilter::INT,
         'title' => QueryFilter::STRING,
         'description' => QueryFilter::STRING,
-        'genre' => QueryFilter::STRING,
         'duration_minutes' => QueryFilter::INT,
         'release_date' => QueryFilter::DATE,
         'age_rating' => QueryFilter::ENUM,
@@ -24,7 +24,6 @@ class Movie extends Model
     protected $fillable = [
         'title',
         'description',
-        'genre',
         'duration_minutes',
         'release_date',
         'age_rating',
@@ -36,6 +35,21 @@ class Movie extends Model
             'duration_minutes' => 'integer',
             'release_date' => 'date:Y-m-d',
         ];
+    }
+
+    public function genres(): BelongsToMany
+    {
+        return $this->belongsToMany(Genre::class);
+    }
+
+    public function actors(): BelongsToMany
+    {
+        return $this->belongsToMany(Actor::class)->withPivot('character_name');
+    }
+
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(Review::class);
     }
 
     public function screenings(): HasMany

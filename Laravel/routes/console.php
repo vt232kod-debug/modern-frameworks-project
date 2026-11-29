@@ -1,8 +1,18 @@
 <?php
 
-use Illuminate\Foundation\Inspiring;
-use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
 
-Artisan::command('inspire', function () {
-    $this->comment(Inspiring::quote());
-})->purpose('Display an inspiring quote');
+/*
+| Scheduled tasks. A single system cron entry runs the Laravel scheduler every minute:
+|   * * * * * cd /path/to/Laravel && php artisan schedule:run >> /dev/null 2>&1
+| For local development: php artisan schedule:work
+*/
+
+Schedule::command('orders:expire-reservations')
+    ->everyFiveMinutes()
+    ->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/scheduler.log'));
+
+Schedule::command('promo-codes:deactivate')
+    ->dailyAt('00:05')
+    ->appendOutputTo(storage_path('logs/scheduler.log'));

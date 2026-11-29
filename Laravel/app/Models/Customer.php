@@ -33,6 +33,16 @@ class Customer extends Model
         ];
     }
 
+    public function orders(): HasMany
+    {
+        return $this->hasMany(Order::class);
+    }
+
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(Review::class);
+    }
+
     public function tickets(): HasMany
     {
         return $this->hasMany(Ticket::class);

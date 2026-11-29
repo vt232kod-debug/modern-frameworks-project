@@ -8,11 +8,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Ticket extends Model
 {
-    public const STATUSES = ['reserved', 'paid', 'cancelled'];
+    public const STATUS_RESERVED = 'reserved';
+    public const STATUS_PAID = 'paid';
+    public const STATUS_CANCELLED = 'cancelled';
+    public const STATUSES = [self::STATUS_RESERVED, self::STATUS_PAID, self::STATUS_CANCELLED];
 
     /** Filters available on GET /api/... (see QueryFilter) */
     public const FILTERS = [
         'id' => QueryFilter::INT,
+        'order_id' => QueryFilter::RELATION,
         'screening_id' => QueryFilter::RELATION,
         'customer_id' => QueryFilter::RELATION,
         'seat_row' => QueryFilter::INT,
@@ -23,6 +27,7 @@ class Ticket extends Model
     ];
 
     protected $fillable = [
+        'order_id',
         'screening_id',
         'customer_id',
         'seat_row',
@@ -30,6 +35,9 @@ class Ticket extends Model
         'price',
         'status',
     ];
+
+    /** Technical generated column used only by the unique seat index */
+    protected $hidden = ['seat_lock'];
 
     protected $attributes = [
         'status' => 'reserved',
@@ -52,6 +60,11 @@ class Ticket extends Model
             // Ticket price defaults to the screening price
             $ticket->price ??= $ticket->screening?->price;
         });
+    }
+
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(Order::class);
     }
 
     public function screening(): BelongsTo

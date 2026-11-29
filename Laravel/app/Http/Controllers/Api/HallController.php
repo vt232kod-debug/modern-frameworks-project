@@ -11,7 +11,7 @@ class HallController extends ApiController
 {
     public function index(Request $request): JsonResponse
     {
-        return $this->listResponse($request, Hall::query(), Hall::FILTERS, fn (Hall $hall) => $hall->append('capacity'));
+        return $this->listResponse($request, Hall::with('cinema:id,name,city'), Hall::FILTERS, fn (Hall $hall) => $hall->append('capacity'));
     }
 
     public function store(Request $request): JsonResponse
@@ -43,7 +43,8 @@ class HallController extends ApiController
     private function rules(?Hall $hall = null): array
     {
         return [
-            'name' => ['required', 'string', 'max:100', Rule::unique('halls')->ignore($hall)],
+            'cinema_id' => ['required', 'integer', 'exists:cinemas,id'],
+            'name' => ['required', 'string', 'max:100', Rule::unique('halls')->where('cinema_id', request('cinema_id', $hall?->cinema_id))->ignore($hall)],
             'type' => ['required', Rule::in(Hall::TYPES)],
             'rows_count' => ['required', 'integer', 'between:1,50'],
             'seats_per_row' => ['required', 'integer', 'between:1,50'],
