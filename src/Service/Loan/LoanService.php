@@ -29,6 +29,8 @@ class LoanService
 
     public function get(int $id): Loan
     {
+        $this->refreshOverdueStatuses();
+
         return $this->loanRepository->find($id)
             ?? throw ResourceNotFoundException::forEntity('Loan', $id);
     }
@@ -38,6 +40,8 @@ class LoanService
      */
     public function listForUser(User $user, LoanFilterDto $filter): PaginatedResult
     {
+        $this->refreshOverdueStatuses();
+
         return $this->loanRepository->findByFilter($filter, $user);
     }
 
@@ -46,6 +50,8 @@ class LoanService
      */
     public function listAll(LoanFilterDto $filter): PaginatedResult
     {
+        $this->refreshOverdueStatuses();
+
         return $this->loanRepository->findByFilter($filter);
     }
 
@@ -97,5 +103,13 @@ class LoanService
         $this->entityManager->flush();
 
         return $loan;
+    }
+
+    /**
+     * Called on every read, so the "overdue" status and the status filter are always up to date.
+     */
+    private function refreshOverdueStatuses(): void
+    {
+        $this->loanRepository->markOverdue(new \DateTimeImmutable());
     }
 }

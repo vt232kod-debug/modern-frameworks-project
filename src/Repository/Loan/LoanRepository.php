@@ -52,6 +52,26 @@ class LoanRepository extends ServiceEntityRepository
     }
 
     /**
+     * Bulk update: active loans whose due date has passed become overdue.
+     *
+     * @return int number of updated loans
+     */
+    public function markOverdue(\DateTimeImmutable $now): int
+    {
+        return $this->createQueryBuilder('l')
+            ->update()
+            ->set('l.status', ':overdue')
+            ->andWhere('l.status = :active')
+            ->andWhere('l.returnedAt IS NULL')
+            ->andWhere('l.dueAt < :now')
+            ->setParameter('overdue', LoanStatus::Overdue)
+            ->setParameter('active', LoanStatus::Active)
+            ->setParameter('now', $now)
+            ->getQuery()
+            ->execute();
+    }
+
+    /**
      * @return PaginatedResult<Loan>
      */
     public function findByFilter(LoanFilterDto $filter, ?User $owner = null): PaginatedResult
