@@ -41,7 +41,7 @@ final class ApiExceptionListener
             $status = $exception instanceof HttpExceptionInterface
                 ? $exception->getStatusCode()
                 : Response::HTTP_UNPROCESSABLE_ENTITY;
-            $event->setResponse(new JsonResponse(['errors' => $this->formatViolations($violations)], $status));
+            $event->setResponse($this->createResponse(['errors' => $this->formatViolations($violations)], $status));
 
             return;
         }
@@ -64,7 +64,19 @@ final class ApiExceptionListener
         }
 
         $headers = $exception instanceof HttpExceptionInterface ? $exception->getHeaders() : [];
-        $event->setResponse(new JsonResponse(['code' => $status, 'message' => $message], $status, $headers));
+        $event->setResponse($this->createResponse(['code' => $status, 'message' => $message], $status, $headers));
+    }
+
+    /**
+     * @param array<string, mixed>  $data
+     * @param array<string, string> $headers
+     */
+    private function createResponse(array $data, int $status, array $headers = []): JsonResponse
+    {
+        $response = new JsonResponse($data, $status, $headers);
+        $response->setEncodingOptions(\JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES);
+
+        return $response;
     }
 
     private function extractViolations(\Throwable $exception): ?ConstraintViolationListInterface
