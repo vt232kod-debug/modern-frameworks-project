@@ -2,7 +2,10 @@
 
 namespace App\Entity\Author;
 
+use App\Entity\Book\Book;
 use App\Repository\Author\AuthorRepository;
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Attribute\Groups;
 
@@ -30,6 +33,17 @@ class Author
     #[ORM\Column(length: 100)]
     #[Groups(['author:read'])]
     private string $country = '';
+
+    /**
+     * @var Collection<int, Book>
+     */
+    #[ORM\OneToMany(targetEntity: Book::class, mappedBy: 'author')]
+    private Collection $books;
+
+    public function __construct()
+    {
+        $this->books = new ArrayCollection();
+    }
 
     public function getId(): ?int
     {
@@ -82,5 +96,13 @@ class Author
         $this->country = trim($country);
 
         return $this;
+    }
+
+    /**
+     * @return Collection<int, Book>
+     */
+    public function getBooks(): Collection
+    {
+        return $this->books;
     }
 }
