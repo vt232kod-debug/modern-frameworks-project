@@ -54,4 +54,18 @@ class LoanController extends AbstractController
     ): JsonResponse {
         return $this->json($this->loanService->listForUser($user, $filter)->toArray(), Response::HTTP_OK, [], self::GROUPS);
     }
+
+    #[Route('/loans', name: 'api_loans_list', methods: ['GET'])]
+    #[IsGranted(User::ROLE_ADMIN)]
+    public function list(
+        #[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST)]
+        LoanFilterDto $filter = new LoanFilterDto(),
+    ): JsonResponse {
+        return $this->json(
+            $this->loanService->listAll($filter)->toArray(),
+            Response::HTTP_OK,
+            [],
+            ['groups' => ['loan:read', 'loan:admin']],
+        );
+    }
 }

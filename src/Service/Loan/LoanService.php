@@ -42,6 +42,14 @@ class LoanService
     }
 
     /**
+     * @return PaginatedResult<Loan>
+     */
+    public function listAll(LoanFilterDto $filter): PaginatedResult
+    {
+        return $this->loanRepository->findByFilter($filter);
+    }
+
+    /**
      * Creates an active loan for 14 days and takes one copy of the book.
      */
     public function borrow(User $user, int $bookId): Loan
