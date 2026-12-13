@@ -2,10 +2,14 @@
 
 namespace App\Repository\Loan;
 
+use App\Dto\Common\PaginatedResult;
+use App\Dto\Loan\LoanFilterDto;
 use App\Entity\Book\Book;
 use App\Entity\Loan\Loan;
+use App\Entity\Loan\LoanStatus;
 use App\Entity\User\User;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\ORM\Tools\Pagination\Paginator;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -45,5 +49,39 @@ class LoanRepository extends ServiceEntityRepository
             ->getSingleScalarResult();
 
         return $count > 0;
+    }
+
+    /**
+     * @return PaginatedResult<Loan>
+     */
+    public function findByFilter(LoanFilterDto $filter, ?User $owner = null): PaginatedResult
+    {
+        $qb = $this->createQueryBuilder('l')
+            ->addSelect('b', 'u')
+            ->innerJoin('l.book', 'b')
+            ->innerJoin('l.user', 'u')
+            ->orderBy('l.borrowedAt', 'DESC')
+            ->addOrderBy('l.id', 'DESC');
+
+        if (null !== $owner) {
+            $qb->andWhere('l.user = :owner')->setParameter('owner', $owner);
+        } elseif (null !== $filter->userId) {
+            $qb->andWhere('u.id = :userId')->setParameter('userId', $filter->userId);
+        }
+        if (null !== $filter->status) {
+            $qb->andWhere('l.status = :status')->setParameter('status', LoanStatus::from($filter->status));
+        }
+
+        $qb->setFirstResult($filter->getOffset())
+            ->setMaxResults($filter->itemsPerPage);
+
+        $paginator = new Paginator($qb->getQuery(), fetchJoinCollection: false);
+
+        return new PaginatedResult(
+            iterator_to_array($paginator->getIterator(), false),
+            \count($paginator),
+            $filter->page,
+            $filter->itemsPerPage,
+        );
     }
 }

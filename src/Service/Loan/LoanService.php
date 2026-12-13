@@ -2,6 +2,8 @@
 
 namespace App\Service\Loan;
 
+use App\Dto\Common\PaginatedResult;
+use App\Dto\Loan\LoanFilterDto;
 use App\Entity\Book\Book;
 use App\Entity\Loan\Loan;
 use App\Entity\Loan\LoanStatus;
@@ -29,6 +31,14 @@ class LoanService
     {
         return $this->loanRepository->find($id)
             ?? throw ResourceNotFoundException::forEntity('Loan', $id);
+    }
+
+    /**
+     * @return PaginatedResult<Loan>
+     */
+    public function listForUser(User $user, LoanFilterDto $filter): PaginatedResult
+    {
+        return $this->loanRepository->findByFilter($filter, $user);
     }
 
     /**
