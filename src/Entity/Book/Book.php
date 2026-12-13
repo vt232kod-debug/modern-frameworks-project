@@ -5,8 +5,11 @@ namespace App\Entity\Book;
 use App\Entity\Author\Author;
 use App\Entity\Category\Category;
 use App\Repository\Book\BookRepository;
+use App\Validator\Book\UniqueIsbn;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Attribute\Groups;
+use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 #[ORM\Entity(repositoryClass: BookRepository::class)]
 #[ORM\Index(name: 'idx_book_title', columns: ['title'])]
@@ -23,6 +26,7 @@ class Book
     private string $title = '';
 
     #[ORM\Column(length: 13, unique: true)]
+    #[UniqueIsbn]
     #[Groups(['book:read', 'loan:read'])]
     private string $isbn = '';
 
@@ -40,6 +44,7 @@ class Book
 
     #[ORM\Column]
     #[Groups(['book:read'])]
+    #[Assert\PositiveOrZero]
     private int $availableCopies = 0;
 
     #[ORM\Column]
@@ -59,6 +64,22 @@ class Book
     public function __construct()
     {
         $this->createdAt = new \DateTimeImmutable();
+    }
+
+    /**
+     * Cross-field rule: available copies can never exceed the total.
+     * Checked on the entity, so a PATCH that changes only one field is covered too.
+     */
+    #[Assert\Callback]
+    public function validateCopies(ExecutionContextInterface $context): void
+    {
+        if ($this->availableCopies > $this->totalCopies) {
+            $context->buildViolation('Available copies ({{ available }}) cannot be greater than total copies ({{ total }}).')
+                ->setParameter('{{ available }}', (string) $this->availableCopies)
+                ->setParameter('{{ total }}', (string) $this->totalCopies)
+                ->atPath('availableCopies')
+                ->addViolation();
+        }
     }
 
     public function getId(): ?int
