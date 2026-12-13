@@ -3,6 +3,8 @@
 namespace App\Service\Book;
 
 use App\Dto\Book\BookDto;
+use App\Dto\Book\BookFilterDto;
+use App\Dto\Common\PaginatedResult;
 use App\Entity\Author\Author;
 use App\Entity\Book\Book;
 use App\Entity\Category\Category;
@@ -31,11 +33,11 @@ class BookService
     }
 
     /**
-     * @return list<Book>
+     * @return PaginatedResult<Book>
      */
-    public function list(): array
+    public function list(BookFilterDto $filter): PaginatedResult
     {
-        return $this->bookRepository->findBy([], ['title' => 'ASC']);
+        return $this->bookRepository->findByFilter($filter);
     }
 
     public function get(int $id): Book

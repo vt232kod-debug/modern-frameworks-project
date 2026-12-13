@@ -3,11 +3,13 @@
 namespace App\Controller\Book;
 
 use App\Dto\Book\BookDto;
+use App\Dto\Book\BookFilterDto;
 use App\Entity\User\User;
 use App\Service\Book\BookService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -22,9 +24,11 @@ class BookController extends AbstractController
     }
 
     #[Route('', name: 'api_books_list', methods: ['GET'])]
-    public function list(): JsonResponse
-    {
-        return $this->json($this->bookService->list(), Response::HTTP_OK, [], self::GROUPS);
+    public function list(
+        #[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST)]
+        BookFilterDto $filter = new BookFilterDto(),
+    ): JsonResponse {
+        return $this->json($this->bookService->list($filter)->toArray(), Response::HTTP_OK, [], self::GROUPS);
     }
 
     #[Route('/{id}', name: 'api_books_show', requirements: ['id' => '\d+'], methods: ['GET'])]
